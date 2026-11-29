@@ -149,7 +149,7 @@ private fun Results(app: AppState) {
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(270.dp), Modifier.fillMaxSize().padding(start = 24.dp, end = 16.dp), state,
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(list, key = { it.key() }) { item -> ItemCard(app, item) }
+            items(list.distinctBy { it.key() }, key = { it.key() }) { item -> ItemCard(app, item) }
             if (app.hasMore) item(span = { GridItemSpan(maxLineSpan) }) {
                 LaunchedEffect(list.size) { app.search(true) }
                 Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {

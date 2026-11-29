@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 
 /** One list line: a Library row, or a part of an open package (the core is the package's own row). */
 private class Line(val row: Model.Installed, val part: Boolean)
+private fun lineKey(l: Line) = (if (l.part) "p:" else "r:") + rowId(l.row)
 
 /** Column widths of the Library table; narrow windows drop the version and source columns. */
 private class Cols(val version: Dp, val source: Dp, val status: Dp)
@@ -91,12 +92,13 @@ private fun LibraryList(app: AppState) {
         .filter { r -> needle.isEmpty() || r.withModules().any { (it.title ?: "").lowercase().contains(needle) } }
         .filter { !app.libraryUpdatesOnly || anyUpdate(it) }
         .sortedWith(compareBy<Model.Installed> { if (anyUpdate(it)) 0 else 1 }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title ?: "" })
+    // a list key used twice crashes the app, so a row whose key repeats is shown once
     val lines = buildList {
         for (r in sorted) {
             add(Line(r, false))
             if (r.isPackage && app.expanded[rowId(r)] == true) for (m in r.withModules()) add(Line(m, true))
         }
-    }
+    }.distinctBy { lineKey(it) }
     if (lines.isEmpty()) { Empty("ic_search", t("nothing_found"), t("favorites_no_match")); return }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         val cols = when {
@@ -110,7 +112,7 @@ private fun LibraryList(app: AppState) {
             val state = rememberLazyListState()
             Box {
                 LazyColumn(Modifier.fillMaxSize().padding(end = 8.dp), state) {
-                    items(lines, key = { (if (it.part) "p:" else "r:") + rowId(it.row) }) { l ->
+                    items(lines, key = { lineKey(it) }) { l ->
                         when {
                             l.part -> PartRow(app, l.row, cols)
                             l.row.isPackage -> PackageRow(app, l.row, cols)

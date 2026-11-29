@@ -124,6 +124,24 @@ public class LibraryTest {
         eq("entry forgotten", null, store.entry(e.key));
         eq("others stay", true, new File(addons, "HandMade").isDirectory());
 
+        // a folder the managed addon added later (Polestar_Arcade) joins its row: one row, never two with one key
+        Model.Entry qe = new Model.Entry();
+        qe.source = Model.SRC_GITHUB; qe.id = "Questie/Questie"; qe.key = qe.source + ":" + qe.id;
+        qe.name = "Questie"; qe.version = "1.0"; qe.folders = new ArrayList<>(Arrays.asList("Questie"));
+        addon(addons, "Questie", "## Interface: 16001\n## Title: Questie\n## Version: 1.0\n");
+        addon(addons, "QuestieDB", "## Interface: 16001\n## Title: QuestieDB\n");
+        store.put(qe);
+        int withKey = 0;
+        Model.Installed qRow = null;
+        for (Model.Installed r : Library.scan(store)) {
+            String k = r.entry != null ? r.entry.key : r.catalogMatch != null ? r.catalogMatch.key() : null;
+            if (qe.key.equalsIgnoreCase(k)) { withKey++; qRow = r; }
+        }
+        eq("one row per addon key", 1, withKey);
+        eq("the new folder joins the managed row", 2, qRow == null ? 0 : qRow.folders.size());
+        eq("main folder stays first", "Questie", qRow == null ? null : qRow.main().folder);
+        store.remove(qe.key);
+
         // a package (a repo with module entries) is asked on GitHub even when the index agrees with the install
         Map<String, Model.Item> ix = new HashMap<>();
         for (String id : new String[] {"o/kit", "o/kit#Attune", "o/plain"}) {

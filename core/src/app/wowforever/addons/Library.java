@@ -24,9 +24,11 @@ public final class Library {
         for (Model.LocalAddon a : locals) byFolder.put(a.folder.toLowerCase(Locale.ROOT), a);
         List<Model.Installed> rows = new ArrayList<>();
         Set<String> owned = new HashSet<>();
+        Map<String, Model.Installed> managed = new HashMap<>();
         for (Model.Entry e : store.list()) {
             Model.Installed r = new Model.Installed();
             r.entry = e;
+            managed.put(e.key.toLowerCase(Locale.ROOT), r);
             for (String f : e.folders) {
                 Model.LocalAddon a = byFolder.get(f.toLowerCase(Locale.ROOT));
                 owned.add(f.toLowerCase(Locale.ROOT));
@@ -49,6 +51,15 @@ public final class Library {
             if (owned.contains(a.folder.toLowerCase(Locale.ROOT))) continue;
             Model.Item c = Catalog.byFolder(a.folder);
             if (c == null) c = Index.byFolder(a.folder);
+            Model.Installed own = c != null ? managed.get(c.key().toLowerCase(Locale.ROOT)) : null;
+            if (own != null) {
+                // a folder of a managed addon that its entry does not list yet (the addon added it later): one row, never two
+                own.folders.add(a);
+                Collections.sort(own.folders, (x, y) -> x.folder.length() - y.folder.length());
+                own.missing = false;
+                own.compatible = anyForever(own.folders);
+                continue;
+            }
             if (c != null) {
                 Model.Installed g = catalogGroups.get(c.key());
                 if (g == null) { g = new Model.Installed(); g.catalogMatch = c; catalogGroups.put(c.key(), g); }
