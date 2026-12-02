@@ -36,6 +36,12 @@ public class ModulesTest {
                 && "o/R".equals(Modules.repoOf("o/R")) && Modules.moduleOf("o/R") == null && Modules.moduleOf("o/R#") == null, "ids");
         check("o/R#Wheel".equals(Modules.id("o/R", "Wheel")) && "o/R".equals(Modules.id("o/R", null))
                 && "o/R".equals(Modules.id("o/R", "../x")), "module ids");
+        List<String> listed = new java.util.ArrayList<>(Arrays.asList("Core-v1.61.0", "Writ-v1.8.0", "bundle"));
+        List<Boolean> flags = Modules.addRefTags(listed, Arrays.asList(false, false, true),
+                Arrays.asList("Core-v1.61.0", "Writ-v1.9.0", "bundle", "Treasury-v1.7.0"));
+        check("Writ-v1.9.0".equals(Modules.tagOf(listed, flags, "gulli-toolkit", "Writ"))
+                && "Treasury-v1.7.0".equals(Modules.tagOf(listed, flags, "gulli-toolkit", "Treasury"))
+                && listed.size() == 5 && flags.get(2), "a git tag the release list lacks yet counts, a known flag stays");
         check(Modules.groups(Arrays.asList("Core-v2", "Legacy-v1.1.0", "Attune-v3", "Legacy-v1.0.0", "Beta-v9", "Wheel-v1"),
                 Arrays.asList(false, false, false, false, false, true), "kit").equals(Arrays.asList("Legacy", "Attune")),
                 "groups: modules once each, no core, channel or pre-release");
