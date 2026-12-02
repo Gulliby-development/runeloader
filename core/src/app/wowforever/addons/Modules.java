@@ -77,6 +77,22 @@ final class Modules {
         return out;
     }
 
+    /**
+     * Adds to the release list (tags and prerelease flags, newest releases may be missing: GitHub's list of a
+     * repo with a thousand releases lags behind by an hour and more, and comes in no date order) the git tags
+     * it lacks, read from refs/tags, which are always current. Such a tag counts as a published release.
+     */
+    static List<Boolean> addRefTags(List<String> tags, List<Boolean> prerelease, List<String> refTags) {
+        Set<String> seen = new HashSet<>(tags);
+        List<Boolean> pre = new ArrayList<>(prerelease);
+        for (String t : refTags) {
+            if (t == null || t.isEmpty() || !seen.add(t)) continue;
+            tags.add(t);
+            pre.add(false);
+        }
+        return pre;
+    }
+
     /** The version part of a release tag: "Wheel-v0.10.0" gives "v0.10.0", a plain "v1.2" stays. */
     static String versionOf(String tag) {
         if (tag == null) return null;

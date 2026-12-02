@@ -8,7 +8,7 @@ plugins {
 }
 
 /** The desktop app's own version; desktop releases are tagged desktop-v<version>. */
-val appVersion = "0.2.7"
+val appVersion = "0.2.8"
 
 kotlin {
     jvmToolchain(21)

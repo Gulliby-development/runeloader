@@ -239,8 +239,28 @@ final class Sources {
                 }
                 if (rels.length() < 100) break;
             }
+            List<Boolean> flags = new ArrayList<>();
+            for (String p : pre) flags.add("1".equals(p));
+            flags = Modules.addRefTags(tags, flags, refTags(repo));
+            pre = new ArrayList<>();
+            for (Boolean f : flags) pre.add(f ? "1" : "0");
             List<String>[] out = new List[]{tags, pre};
             synchronized (TAG_CACHE) { TAG_CACHE.put(key, new Object[]{System.currentTimeMillis(), out}); }
+            return out;
+        }
+
+        /** Every git tag of a repo (one call, no pages); empty when GitHub does not answer, so the release list alone counts. */
+        static List<String> refTags(String repo) {
+            List<String> out = new ArrayList<>();
+            try {
+                Json.Arr refs = new Json.Arr(Http.get("https://api.github.com/repos/" + repo + "/git/matching-refs/tags", apiHeaders()));
+                for (int i = 0; i < refs.length(); i++) {
+                    Json.Obj r = refs.optJSONObject(i);
+                    String ref = r == null ? "" : r.optString("ref", "");
+                    if (ref.startsWith("refs/tags/")) out.add(ref.substring("refs/tags/".length()));
+                }
+            } catch (IOException | Json.Error ignored) {
+            }
             return out;
         }
 
