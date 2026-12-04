@@ -11,14 +11,14 @@ android {
         applicationId = "app.wowforever.addons"
         minSdk = 29
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.0.11"
+        versionCode = 18
+        versionName = "0.0.18"
     }
 
-    // The sources keep the flat layout that build.sh uses.
+    // The sources keep the flat layout that build.sh uses; core/ is the code shared with desktop.
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
-        java.srcDirs("src")
+        java.srcDirs("src", "core/src")
         res.srcDirs("res")
     }
 

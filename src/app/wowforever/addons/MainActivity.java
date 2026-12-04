@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         ImageLoader.dir = new File(getCacheDir(), "img");
         ImageLoader.dir.mkdirs();
-        store = Store.get(this);
+        store = AndroidPlatform.store(this);
         if (b != null) { tab = b.getInt("tab", tab); browse.restore(b); }
         if (store.gameRoot() == null && hasStorageAccess()) gameFolder.autoDetect(false);
         store.load();
@@ -638,16 +638,6 @@ public class MainActivity extends Activity {
     }
 
     static String friendly(Throwable e) {
-        if (e instanceof java.net.UnknownHostException) return Lang.s(R.string.err_no_internet);
-        if (e instanceof java.net.SocketTimeoutException) return Lang.s(R.string.err_timeout);
-        if (e instanceof javax.net.ssl.SSLException) return Lang.s(R.string.err_ssl);
-        if (e instanceof java.util.zip.ZipException) return Lang.s(R.string.err_not_zip);
-        if (e instanceof Http.HttpException) {
-            int c = ((Http.HttpException) e).code;
-            if (c == 404) return Lang.s(R.string.err_http_404);
-            if (c == 403 || c == 429) return Lang.s(R.string.err_rate_limited, c);
-        }
-        String m = e.getMessage();
-        return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+        return Texts.friendly(e);
     }
 }

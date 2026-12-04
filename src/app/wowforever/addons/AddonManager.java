@@ -10,12 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,18 +29,10 @@ final class AddonManager {
         MainActivity.net.execute(() -> {
             List<Model.LocalAddon> locals = addons.isDirectory() ? Toc.scan(addons) : new ArrayList<Model.LocalAddon>();
             Index.loadCached();
-            final List<Model.Installed> rows = group(locals);
+            final List<Model.Installed> rows = Library.rows(app.store, locals);
             app.main.post(() -> {
                 if (app.isDestroyed()) return;
-                // carry over update-check results
-                for (Model.Installed r : all(rows)) {
-                    if (r.entry == null) continue;
-                    for (Model.Installed o : all(app.installed)) if (o.entry != null && o.entry.key.equals(r.entry.key) && o.entry != r.entry) {
-                        r.entry.latest = o.entry.latest;
-                        r.entry.checkError = o.entry.checkError;
-                        r.entry.updateAvailable = UpdatePolicy.isNewer(o.entry.latest, r.entry.version);
-                    }
-                }
+                Library.carryOver(app.installed, rows);
                 app.installed = rows;
                 app.scanned = true;
                 app.library.scanStartedAt = Math.max(app.library.scanStartedAt, started);
@@ -55,106 +43,20 @@ final class AddonManager {
         });
     }
 
-    private List<Model.Installed> group(List<Model.LocalAddon> locals) {
-        Map<String, Model.LocalAddon> byFolder = new HashMap<>();
-        for (Model.LocalAddon a : locals) byFolder.put(a.folder.toLowerCase(Locale.ROOT), a);
-        List<Model.Installed> rows = new ArrayList<>();
-        Set<String> owned = new HashSet<>();
-        for (Model.Entry e : app.store.list()) {
-            Model.Installed r = new Model.Installed();
-            r.entry = e;
-            for (String f : e.folders) {
-                Model.LocalAddon a = byFolder.get(f.toLowerCase(Locale.ROOT));
-                owned.add(f.toLowerCase(Locale.ROOT));
-                if (a != null) r.folders.add(a);
-            }
-            // put the folder that matches the name first
-            Collections.sort(r.folders, (x, y) -> x.folder.length() - y.folder.length());
-            r.missing = r.folders.isEmpty();
-            r.title = e.name;
-            Model.LocalAddon m = r.main();
-            r.version = e.version;
-            r.author = e.author.isEmpty() && m != null ? m.author : e.author;
-            r.notes = m != null ? m.notes : "";
-            r.compatible = m == null || anyForever(r.folders);
-            rows.add(r);
-        }
-        Map<String, Model.Installed> catalogGroups = new LinkedHashMap<>();
-        List<Model.LocalAddon> rest = new ArrayList<>();
-        for (Model.LocalAddon a : locals) {
-            if (owned.contains(a.folder.toLowerCase(Locale.ROOT))) continue;
-            Model.Item c = Catalog.byFolder(a.folder);
-            if (c == null) c = Index.byFolder(a.folder);
-            if (c != null) {
-                Model.Installed g = catalogGroups.get(c.key());
-                if (g == null) { g = new Model.Installed(); g.catalogMatch = c; catalogGroups.put(c.key(), g); }
-                g.folders.add(a);
-            } else rest.add(a);
-        }
-        for (Model.Installed g : catalogGroups.values()) {
-            Collections.sort(g.folders, (x, y) -> {
-                int ix = g.catalogMatch.folders.indexOf(x.folder), iy = g.catalogMatch.folders.indexOf(y.folder);
-                return ix - iy;
-            });
-            Model.LocalAddon m = g.main();
-            g.title = g.catalogMatch.name;
-            g.version = m.version;
-            g.author = m.author.isEmpty() ? g.catalogMatch.author : m.author;
-            g.notes = m.notes.isEmpty() ? g.catalogMatch.summary : m.notes;
-            g.compatible = anyForever(g.folders);
-            rows.add(g);
-        }
-        // group "Addon_Options", "Addon-Module" under "Addon"
-        Collections.sort(rest, (x, y) -> x.folder.length() - y.folder.length());
-        Map<String, Model.Installed> parents = new LinkedHashMap<>();
-        for (Model.LocalAddon a : rest) {
-            Model.Installed parent = null;
-            String lower = a.folder.toLowerCase(Locale.ROOT);
-            for (Map.Entry<String, Model.Installed> p : parents.entrySet()) {
-                if (lower.startsWith(p.getKey() + "_") || lower.startsWith(p.getKey() + "-")) { parent = p.getValue(); break; }
-            }
-            if (parent != null) { parent.folders.add(a); continue; }
-            Model.Installed g = new Model.Installed();
-            g.folders.add(a);
-            g.title = a.title;
-            g.version = a.version;
-            g.author = a.author;
-            g.notes = a.notes;
-            parents.put(lower, g);
-        }
-        for (Model.Installed g : parents.values()) {
-            g.compatible = anyForever(g.folders);
-            rows.add(g);
-        }
-        return Packages.fold(rows);
-    }
-
     /** Every Library row, the modules of packages included. */
-    static List<Model.Installed> all(List<Model.Installed> rows) {
-        List<Model.Installed> l = new ArrayList<>();
-        for (Model.Installed r : rows) l.addAll(r.withModules());
-        return l;
-    }
-
-    private static boolean anyForever(List<Model.LocalAddon> folders) {
-        if (folders.isEmpty()) return true;
-        // the first folder is the main one; libraries without TOC metadata are fine
-        Model.LocalAddon m = folders.get(0);
-        if (m.tocFile.isEmpty()) return true;
-        for (Model.LocalAddon a : folders) if (a.foreverToc) return true;
-        return false;
-    }
+    static List<Model.Installed> all(List<Model.Installed> rows) { return Library.all(rows); }
 
     void checkUpdates(final boolean manual) {
         if (app.checking) return;
-        final List<Model.Entry> list = new ArrayList<>();
-        for (Model.Entry e : app.store.list()) if (!Model.SRC_ZIP.equals(e.source)) list.add(e);
+        final List<Model.Entry> list = Library.checkable(app.store);
         if (list.isEmpty()) { if (manual) app.snack(app.getString(R.string.no_managed_addons)); return; }
         app.checking = true;
         app.renderIfTab(MainActivity.TAB_INSTALLED);
         final AtomicInteger left = new AtomicInteger(list.size());
         MainActivity.net.execute(() -> {
             // One index download answers every GitHub addon it lists; the rest are asked one by one.
+            // a manual check must see a module released minutes ago, not the tag list of the last check
+            if (manual) Sources.GitHub.forgetTags(null);
             Map<String, Model.Item> index = Updater.indexByKey(manual);
             for (final Model.Entry e : list) {
                 final Model.Item ix = Updater.indexHit(index, e);
@@ -173,39 +75,47 @@ final class AddonManager {
                     app.main.post(() -> finishCheck(e, fl, null, fe, left, manual));
                 });
             }
+            // modules a package released after the index was built
+            Updater.discoverModules(app.store);
+            app.main.post(() -> {
+                if (app.isDestroyed()) return;
+                Library.markNewModules(app.store);
+                app.renderIfTab(MainActivity.TAB_INSTALLED);
+            });
         });
     }
 
     private void finishCheck(Model.Entry e, String latest, String changelog, String err, AtomicInteger left, boolean manual) {
         if (app.isDestroyed()) return;
-        e.checkError = err;
-        if (latest != null) {
-            if (!sameVersion(latest, e.latest)) e.changelog = null;
-            e.latest = latest;
-            e.updateAvailable = UpdatePolicy.isNewer(latest, e.version);
-            if (changelog != null && !changelog.isEmpty()) e.changelog = changelog;
-        }
+        Library.applyCheck(e, latest, changelog, err);
         if (left.decrementAndGet() == 0) {
             app.checking = false;
+            Library.markNewModules(app.store);
             app.store.setLastCheck(System.currentTimeMillis());
-            int n = 0;
-            for (Model.Entry x : app.store.list()) if (x.updateAvailable) n++;
+            int n = Library.updates(app.store);
             if (manual || n > 0) app.snack(n == 0 ? app.getString(R.string.all_up_to_date) : app.getResources().getQuantityString(R.plurals.updates_available, n, n));
         }
         if (app.tab == MainActivity.TAB_INSTALLED) app.render();
     }
 
-    void checkOne(final Model.Entry e) {
+    /** Asks the source for the latest version of one row: a package's core and every module under it. */
+    void checkRow(final Model.Installed r) {
+        final Model.Entry e = r.entry;
+        if (e == null) return;
         app.snack(app.getString(R.string.checking_one, e.name));
         MainActivity.net.execute(() -> {
-            String latest = null, err = null;
-            try { latest = Updater.latestVersion(e); } catch (Exception ex) { err = MainActivity.friendly(ex); }
-            final String fl = latest, fe = err;
+            final String err = Library.checkRow(app.store, r);
             app.main.post(() -> {
-                e.checkError = fe;
-                if (fl != null) { e.latest = fl; e.updateAvailable = UpdatePolicy.isNewer(fl, e.version); }
-                app.snack(fe != null ? fe : (e.updateAvailable ? app.getString(R.string.version_available, fl) : app.getString(R.string.latest_installed)));
-                if (app.tab == MainActivity.TAB_INSTALLED) app.render();
+                if (app.isDestroyed()) return;
+                int n = 0;
+                for (Model.Entry x : Library.checkable(r)) if (x.updateAvailable) n++;
+                String text;
+                if (n == 1 && e.updateAvailable) text = app.getString(R.string.version_available, e.latest);
+                else if (n > 0) text = app.getResources().getQuantityString(R.plurals.updates_available, n, n);
+                else if (err != null) text = err;
+                else text = app.getString(R.string.latest_installed);
+                app.snack(text);
+                if (r.isPackage()) rescan(); else if (app.tab == MainActivity.TAB_INSTALLED) app.render();
             });
         });
     }
@@ -245,11 +155,8 @@ final class AddonManager {
     void install(final Model.Item item, final Runnable after) {
         if (!requireGame()) return;
         if (app.queue.busy(item.key())) return;
-        final List<Model.Item> parts = new ArrayList<>();
-        parts.add(item);
+        final List<Model.Item> parts = Library.parts(app.store, item);
         final Model.Entry existing = app.store.entry(item.key());
-        if (existing == null && Model.SRC_GITHUB.equals(item.source))
-            for (Model.Item m : Index.modulesOf(item.id)) if (app.store.entry(m.key()) == null) parts.add(m);
         String icon = item.iconUrl != null ? item.iconUrl : existing != null ? existing.iconUrl : null;
         final Queue.Op op = app.queue.add(existing == null ? Queue.Kind.INSTALL : Queue.Kind.UPDATE, item.key(), item.name, icon);
         for (Model.Item p : parts) op.keys.add(p.key());
@@ -289,7 +196,7 @@ final class AddonManager {
     /** Runs on the ops thread. */
     /** The progress of a dependency or a module shows on the card of the item the user asked for. */
     private void installWithDeps(Model.Item item, File addons, List<String> done, Set<String> seen, int depth, final Model.Item asked, final Queue.Op op) throws IOException {
-        new Updater(app, app.store).installWithDeps(item, addons, done, seen, depth,
+        new Updater(app.store).installWithDeps(item, addons, done, seen, depth,
                 (i, t, f) -> progress(op, i.key().equals(asked.key()) ? t : i.name + "  ·  " + t, f));
     }
 
@@ -344,15 +251,9 @@ final class AddonManager {
 
     /** Removes a row; the core of a package takes its modules with it, since they cannot run without it. */
     void confirmRemove(final Model.Installed r) {
-        final List<String> folders = new ArrayList<>();
+        final List<String> folders = Library.removeFolders(r);
         final List<String> keys = new ArrayList<>();
-        for (Model.Installed m : r.withModules()) {
-            for (Model.LocalAddon a : m.folders) if (!containsIgnoreCase(folders, a.folder)) folders.add(a.folder);
-            if (m.entry != null) {
-                keys.add(m.entry.key);
-                for (String f : m.entry.folders) if (!containsIgnoreCase(folders, f)) folders.add(f);
-            }
-        }
+        for (Model.Installed m : r.withModules()) if (m.entry != null) keys.add(m.entry.key);
         app.confirm(app.getString(R.string.remove_title, r.title), app.getString(R.string.remove_text, DetailPanel.joinShort(folders, 10)), app.getString(R.string.action_remove), () -> remove(r, folders, keys));
     }
 
@@ -375,10 +276,7 @@ final class AddonManager {
             app.main.post(this::queueChanged);
             String err = null;
             try {
-                synchronized (Updater.LOCK) {
-                    Installer.remove(addons, folders);
-                    for (String k : keys) app.store.remove(k);
-                }
+                Library.remove(app.store, r);
             } catch (IOException e) {
                 err = MainActivity.friendly(e);
             }
@@ -426,19 +324,8 @@ final class AddonManager {
                     int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 } finally { out.close(); in.close(); }
-                synchronized (Updater.LOCK) {
-                    folders = Installer.install(zip, addons, null);
-                    zip.delete();
-                    // folders taken over from managed entries stay managed by them only if unchanged — release them
-                    for (String f : folders) {
-                        Model.Entry other = app.store.owner(f);
-                        if (other != null) {
-                            other.folders = new ArrayList<>(other.folders);
-                            other.folders.remove(f);
-                            if (other.folders.isEmpty()) app.store.remove(other.key); else app.store.put(other);
-                        }
-                    }
-                }
+                folders = Library.installZip(app.store, zip);
+                zip.delete();
             } catch (Exception e) {
                 err = MainActivity.friendly(e);
             }

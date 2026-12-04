@@ -8,8 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PACKAGE=app.wowforever.addons
-VERSION_CODE=11
-VERSION_NAME=0.0.11
+VERSION_CODE=18
+VERSION_NAME=0.0.18
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 BT="${BUILD_TOOLS:-$( (ls -d "$SDK"/build-tools/* 2>/dev/null || true) | sort -V | tail -1)}"
@@ -44,7 +44,7 @@ if ! unzip -l "$ANDROID_JAR" | grep -q "java/lang/invoke/LambdaMetafactory.class
   javac -nowarn -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d $OUT/stubs stubs/java/lang/invoke/*.java
   BOOT="$ANDROID_JAR:$OUT/stubs"
 fi
-find src $OUT/gen -name '*.java' > $OUT/sources.txt
+find src core/src $OUT/gen -name '*.java' > $OUT/sources.txt
 javac -nowarn -parameters -Xlint:-options -encoding UTF-8 -source 8 -target 8 \
   -bootclasspath "$BOOT" -classpath $OUT/stubs -d $OUT/classes @$OUT/sources.txt
 

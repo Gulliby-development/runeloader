@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: "17"
@@ -42,64 +42,9 @@ jobs:
           scripts/apk-summary.sh "$AAPT2" wow-addons.apk > buildsh.txt
           diff -u gradle.txt buildsh.txt
 
-      - name: Installer and TOC classes compile on a plain JVM
-        run: |
-          mkdir -p /tmp/t
-          javac -d /tmp/t src/app/wowforever/addons/{Installer,Toc,Model}.java test/InstallTest.java
-
-      - name: AddOns folder rules
-        run: |
-          mkdir -p /tmp/f
-          javac -d /tmp/f src/app/wowforever/addons/AddonsFolder.java test/AddonsFolderTest.java
-          java -cp /tmp/f app.wowforever.addons.AddonsFolderTest
-
-      - name: Auto-update rules
-        run: |
-          mkdir -p /tmp/u
-          javac -d /tmp/u src/app/wowforever/addons/{Model,UpdatePolicy}.java test/UpdatePolicyTest.java
-          java -cp /tmp/u app.wowforever.addons.UpdatePolicyTest
-
-      - name: Popularity order
-        run: |
-          mkdir -p /tmp/p
-          javac -d /tmp/p src/app/wowforever/addons/{Model,Popularity}.java test/PopularityTest.java
-          java -cp /tmp/p app.wowforever.addons.PopularityTest
-
-      - name: GitHub asset filter
-        run: |
-          mkdir -p /tmp/a
-          javac -d /tmp/a src/app/wowforever/addons/AssetName.java test/AssetNameTest.java
-          java -cp /tmp/a app.wowforever.addons.AssetNameTest
-
-      - name: Per-module releases
-        run: |
-          mkdir -p /tmp/mo
-          javac -d /tmp/mo src/app/wowforever/addons/Modules.java test/ModulesTest.java
-          java -cp /tmp/mo app.wowforever.addons.ModulesTest
-
-      - name: Packages in the Library
-        run: |
-          mkdir -p /tmp/pk
-          javac -d /tmp/pk src/app/wowforever/addons/{Model,Modules,Packages}.java test/PackagesTest.java
-          java -cp /tmp/pk app.wowforever.addons.PackagesTest
-
-      - name: Install and remove queue
-        run: |
-          mkdir -p /tmp/q
-          javac -d /tmp/q src/app/wowforever/addons/Queue.java test/QueueTest.java
-          java -cp /tmp/q app.wowforever.addons.QueueTest
-
-      - name: App self-update versions
-        run: |
-          mkdir -p /tmp/v
-          javac -d /tmp/v src/app/wowforever/addons/AppVersion.java test/AppVersionTest.java
-          java -cp /tmp/v app.wowforever.addons.AppVersionTest
-
-      - name: Release notes Markdown
-        run: |
-          mkdir -p /tmp/m
-          javac -encoding UTF-8 -d /tmp/m src/app/wowforever/addons/Markdown.java test/MarkdownTest.java
-          java -cp /tmp/m app.wowforever.addons.MarkdownTest
+      # core/ is shared with the desktop app: it builds alone with the Java 8 API and runs every core test.
+      - name: Core tests
+        run: core/test.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -108,6 +53,65 @@ jobs:
             build/outputs/apk/release/wow-addons.apk
             build/outputs/apk/debug/wow-addons-debug.apk
             build/reports/lint-results-debug.html
+
+  # The desktop app (desktop/, its own Gradle build): tests on Linux, the Windows installer on Windows.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build and test
+        shell: bash
+        run: ./gradlew -p desktop build
+
+      # The screens rendered with sample data (ScreenshotTest), to compare with the design.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: desktop-screenshots
+          path: desktop/build/shots/*.png
+
+      # The same pictures as text in the log, for reviewers without artifact access.
+      - name: Screenshots in the log
+        if: runner.os == 'Linux'
+        shell: bash
+        run: for f in desktop/build/shots/*.jpg; do echo "=== $(basename "$f")"; base64 -w 4000 "$f"; echo "=== end"; done
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: ./gradlew -p desktop packageMsi
+
+      # Starts the app as it ships and waits for its first scan; a start that crashes fails here.
+      - name: Start the app (smoke test)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          ./gradlew -p desktop createDistributable
+          out="$RUNNER_TEMP/smoke.txt"
+          rm -f "$out"
+          timeout 180 desktop/build/compose/binaries/main/app/Runeloader/Runeloader.exe "--smoke=$(cygpath -w "$out")" || true
+          cat "$out" 2>/dev/null || echo "no smoke file"
+          grep -q '^ok ' "$out"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: runeloader-desktop-windows
+          path: desktop/build/compose/binaries/main/msi/*.msi
 
   # Branch names follow AGENTS.md: feature/<name> or bugfix/<name>.
   branch-name:
