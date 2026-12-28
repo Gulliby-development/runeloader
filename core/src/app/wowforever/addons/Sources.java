@@ -154,19 +154,20 @@ final class Sources {
                 if (a != null && a.optString("name").toLowerCase(Locale.ROOT).endsWith(".zip")
                         && !AssetName.isAppBinary(a.optString("name"))) zips.add(a);
             }
+            List<Json.Obj> sure = new ArrayList<>(), plain = new ArrayList<>();
             for (Json.Obj a : zips) {
                 String n = a.optString("name").toLowerCase(Locale.ROOT);
-                if (n.contains("forever") || n.contains("camelot")) { pick = a; break; }
+                boolean other = false;
+                for (String m : OTHER_FLAVOR_MARKS) if (n.contains("-" + m) || n.contains("_" + m)) other = true;
+                if (n.contains("forever") || n.contains("camelot")) sure.add(a);
+                else if (!other && !n.contains("nolib")) plain.add(a);
             }
-            if (pick == null) {
-                List<Json.Obj> plain = new ArrayList<>();
-                for (Json.Obj a : zips) {
-                    String n = a.optString("name").toLowerCase(Locale.ROOT);
-                    boolean other = false;
-                    for (String m : OTHER_FLAVOR_MARKS) if (n.contains("-" + m) || n.contains("_" + m)) other = true;
-                    if (!other && !n.contains("nolib")) plain.add(a);
-                }
-                if (!plain.isEmpty()) { pick = plain.get(0); guessed = true; }
+            List<Json.Obj> from = sure.isEmpty() ? plain : sure;
+            if (!from.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (Json.Obj a : from) names.add(a.optString("name"));
+                pick = from.get(AssetName.mainOrFirst(names, module == null ? repoName(repo) : ""));
+                guessed = sure.isEmpty();
             }
             String t = rel.optString("tag_name", tag == null ? "" : tag);
             if (pick == null) {
