@@ -52,6 +52,8 @@ start() { adb shell am start -W -n "$pkg/.MainActivity" >/dev/null; sleep 4; }
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$s" 0
 done
+# No "Viewing full screen" hint over the app.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell "mkdir -p '$addons'"
 adb install -r "$apk" >/dev/null
 adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
