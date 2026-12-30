@@ -47,6 +47,14 @@ tap() {
 
 key() { adb shell input keyevent "$1"; sleep 1; }
 shot() { adb exec-out screencap -p >"$out/$1.png"; echo "  $out/$1.png"; }
+# A failed download (the emulator's network drops now and then) opens a message over the app.
+dismiss() { if find_text "Got it" >/dev/null; then tap "Got it" 1 2; fi; }
+# The list is read and the update check is over.
+library_ready() {
+  wait_text "Questie" 60
+  for _ in $(seq 40); do find_text ".*checking for updates.*" >/dev/null || break; sleep 1; done
+  sleep 6
+}
 start() { adb shell am start -W -n "$pkg/.MainActivity" >/dev/null; sleep 4; }
 
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -78,17 +86,21 @@ tap "Questie"
 sleep 8
 shot details
 key KEYCODE_BACK
-tap Install
-tap Install
-adb shell input swipe 1000 900 1000 300 300
+install_visible() {
+  for n in 1 2 3 4; do find_text Install "$n" || true; done | while read -r x y; do
+    adb shell input tap "$x" "$y" </dev/null
+  done
+}
+install_visible
+adb shell input swipe 1000 900 1000 250 300
 sleep 1
-for n in 1 2 3 4; do find_text Install "$n" || true; done | while read -r x y; do
-  adb shell input tap "$x" "$y" </dev/null
-done
+install_visible
 key KEYCODE_BUTTON_L1
 shot queue
-if tap "Open the queue" 1 2; then shot queue-sheet; key KEYCODE_BACK; fi
-for _ in $(seq 60); do find_text ".*(Installing|Downloading|Waiting|Queue).*|Open the queue" >/dev/null || break; sleep 2; done
+if tap "Open the queue" 1 3; then shot queue-sheet; key KEYCODE_BACK; fi
+dismiss
+for _ in $(seq 60); do find_text ".*(Installing|Downloading|Waiting|Queue).*|Open the queue" >/dev/null || break; dismiss; sleep 2; done
+dismiss
 sleep 6
 
 # Two installed addons step back a version, so the check has updates to show.
@@ -114,15 +126,14 @@ json.dump(data, open(sys.argv[1], "w"))
 PY
 adb push "$out/state.json" "$game/_forever_/Interface/wow-addons.json" >/dev/null
 start
-tap Check 1 5 || true
-sleep 12
+library_ready
 shot library
 
 # Upright, as on a phone.
 adb shell am force-stop "$pkg"
 adb shell wm size 1080x2220 >/dev/null
 start
-sleep 4
+library_ready
 shot library-portrait
 key KEYCODE_BUTTON_R1
 wait_text Install 60
