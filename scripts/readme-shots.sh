@@ -56,26 +56,82 @@ adb shell "mkdir -p '$addons'"
 adb install -r "$apk" >/dev/null
 adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-adb shell cmd window user-rotation lock 1 >/dev/null
-adb shell wm size 1080x1920 >/dev/null
+adb shell cmd window user-rotation lock 0 >/dev/null
 adb shell wm density 320 >/dev/null
+# A wide display is landscape by itself; the rotation of an emulator without a window is not reliable.
+adb shell wm size 1920x1080 >/dev/null
 start
 
 key KEYCODE_BUTTON_R1
 wait_text "Install" 60
-sleep 5
+sleep 6
 shot browse
 tap Categories
 sleep 2
 shot categories
 tap Popular
 
-# The queue: a package and a few popular addons, one after the other.
-for _ in 1 2 3; do tap Install; done
-key KEYCODE_BUTTON_L1
+# One addon's page, then a few installs one after the other for the queue.
+tap "Questie"
+sleep 8
+shot details
+key KEYCODE_BACK
+tap Install
+tap Install
+adb shell input swipe 1000 900 1000 300 300
 sleep 1
+for n in 1 2 3 4; do find_text Install "$n" || true; done | while read -r x y; do
+  adb shell input tap "$x" "$y" </dev/null
+done
+key KEYCODE_BUTTON_L1
 shot queue
-for _ in $(seq 90); do find_text ".*(Installing|Downloading|Waiting).*" >/dev/null || break; sleep 2; done
-sleep 4
+if tap "Open the queue" 1 2; then shot queue-sheet; key KEYCODE_BACK; fi
+for _ in $(seq 60); do find_text ".*(Installing|Downloading|Waiting|Queue).*|Open the queue" >/dev/null || break; sleep 2; done
+sleep 6
+
+# Two installed addons step back a version, so the check has updates to show.
+adb pull "$game/_forever_/Interface/wow-addons.json" "$out/state.json" >/dev/null
+adb shell am force-stop "$pkg"
+python3 - "$out/state.json" <<'PY'
+import json, re, sys
+data = json.load(open(sys.argv[1]))
+left = 2
+def older(v): return re.sub(r"\d+$", lambda m: str(max(0, int(m[0]) - 1)), v)
+def walk(o):
+    global left
+    if isinstance(o, list): [walk(x) for x in o]
+    elif isinstance(o, dict):
+        v = o.get("version")
+        if isinstance(v, str) and left and re.search(r"[1-9]\d*$", v) and "+" not in v:
+            left -= 1
+            for k, x in o.items():
+                if isinstance(x, str) and k != "url" and x == v: o[k] = older(v)
+        else: [walk(x) for x in o.values()]
+walk(data)
+json.dump(data, open(sys.argv[1], "w"))
+PY
+adb push "$out/state.json" "$game/_forever_/Interface/wow-addons.json" >/dev/null
+start
+tap Check 1 5 || true
+sleep 12
 shot library
-dump >"$out/library.xml"
+
+# Upright, as on a phone.
+adb shell am force-stop "$pkg"
+adb shell wm size 1080x2220 >/dev/null
+start
+sleep 4
+shot library-portrait
+key KEYCODE_BUTTON_R1
+wait_text Install 60
+sleep 6
+shot browse-portrait
+key KEYCODE_BUTTON_R1
+sleep 1
+for _ in 1 2 3 4 5; do
+  find_text "Auto-update" >/dev/null && break
+  adb shell input swipe 540 1500 540 900 500; sleep 1
+done
+shot settings-portrait
+adb shell wm size reset
+adb shell wm density reset
