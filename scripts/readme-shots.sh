@@ -97,7 +97,6 @@ sleep 1
 install_visible
 key KEYCODE_BUTTON_L1
 shot queue
-if tap "Open the queue" 1 3; then shot queue-sheet; key KEYCODE_BACK; fi
 dismiss
 for _ in $(seq 60); do find_text ".*(Installing|Downloading|Waiting|Queue).*|Open the queue" >/dev/null || break; dismiss; sleep 2; done
 dismiss

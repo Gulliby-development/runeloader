@@ -4,7 +4,7 @@ These instructions apply to every coding agent (Claude Code, GitHub Copilot, Cod
 
 ## Project
 
-Runeloader is an Android app that installs, updates and removes addons for WoW Forever. It works with any client: it only writes to the AddOns folder the user picks, so do not tie it to one client app, package or folder layout. It is plain Java on the Android SDK, with no libraries and no XML layouts: the whole UI is built in code. Read `README.md` for the build. The product name is Runeloader; the package and the build output keep their old names for now.
+Runeloader installs, updates and removes addons for WoW Forever. It is an Android app and, as a preview, a desktop app for Windows (`desktop/`, see [Desktop app](#desktop-app)). It works with any client: it only writes to the AddOns folder the user picks, so do not tie it to one client app, package or folder layout. The Android app is plain Java on the Android SDK, with no libraries and no XML layouts: the whole UI is built in code. Read `README.md` for the build. The product name is Runeloader; the package and the build output keep their old names for now.
 
 - Package `app.wowforever.addons`, minSdk 29, targetSdk 34, compileSdk 35.
 - Addons go to the AddOns folder that `AddonsFolder.java` finds in the chosen folder: `<game>/_<flavor>_/Interface/AddOns` (`_forever_` first), `<game>/Interface/AddOns`, a picked `Interface` or `AddOns` folder, or any plain folder the user confirms. A new folder layout goes into `AddonsFolder.java` with a case in `core/test/AddonsFolderTest.java`.
@@ -24,7 +24,7 @@ Runeloader is an Android app that installs, updates and removes addons for WoW F
 
 ## Shared core
 
-Runeloader is coming to Windows, Linux and macOS (#95) as a Compose Desktop app in `desktop/`, in this repository. Code that both apps need lives once, in `core/src/app/wowforever/addons/` (same package as the app):
+The desktop app in `desktop/` (Compose Desktop, #95) ships for Windows as a preview; Linux and macOS builds are planned. Code that both apps need lives once, in `core/src/app/wowforever/addons/` (same package as the app):
 
 - `core` is plain Java with the Java 8 API: no `android.*`, no `org.json`, no `R`, no libraries. `core/test.sh` compiles it alone with `javac --release 8` and fails on those references.
 - JSON in core goes through `Json.java`: `Json.Obj` and `Json.Arr` keep the org.json method names and conversions, `Json.Reader` is the pull reader for large files. Android code uses it too, so data moves between both apps without a second parser.
@@ -63,6 +63,7 @@ Runeloader is coming to Windows, Linux and macOS (#95) as a Compose Desktop app 
 - Commit working states on the task branch. Before each commit, run at least `./gradlew assembleDebug`, so every commit builds.
 - A pull request that finishes an issue says `Closes #N` in its description. Use `Refs #N` when the pull request does only part of it.
 - Before you finish a task, check `README.md` against your change and update it in the same pull request: features, install steps, FAQ answers, button names, screenshots and build commands must match the app as it is after the merge. Say in the pull request description that you checked it, or what you changed.
+- **The docs move with the code.** A pull request that changes something players or contributors rely on (a screen, a tab or button name, a source, an install rule, a setting, a build or release step) also brings, in the same pull request: the text of `README.md`, `desktop/README.md` and every other `.md` that describes it, this file when a rule or a path changed, and new pictures in `docs/images/` of every screen that looks different ([docs/screenshots.md](docs/screenshots.md) says how to take them).
 - When the task is complete and [Verification](#verification) passes, open a pull request to `main`. `main` takes changes only through pull requests with green CI. Do not push to `main` directly.
 
 ## Working conventions
@@ -129,7 +130,7 @@ A new secret for the app build (for example an API key) goes into both `ci.yml` 
 - `test/`: JVM tests of Android-side classes (`LayoutSpec`, the network check).
 - `AndroidManifest.xml`, `build.gradle.kts`, `build.sh`: the manifest and the two build paths.
 - `.github/workflows/`: CI (`ci.yml`), Android releases (`release.yml`) and desktop releases (`desktop-release.yml`).
-- `scripts/`: helper scripts for CI (`apk-summary.sh`) and verification (`screenshots.sh`, every tab at each screen ratio).
+- `scripts/`: helper scripts for CI (`apk-summary.sh`) verification (`screenshots.sh`, every tab at each screen ratio) and the pictures of `README.md` (`readme-shots.sh`, run by the **README shots** workflow, and `promo.py`; see [docs/screenshots.md](docs/screenshots.md)).
 
 ## Verification
 

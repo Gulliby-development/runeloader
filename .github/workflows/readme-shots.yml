@@ -1,11 +1,9 @@
 name: README shots
 
-# Takes the Android screenshots of README.md on an emulator and pushes them to a branch,
-# so a pull request can bring them in. Run it after a change to the look of the app.
+# Takes the Android screenshots of README.md on an emulator and pushes them to the branch
+# readme-shots, so a pull request can bring them in. See docs/screenshots.md.
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/docs-refresh]
 
 permissions:
   contents: write
